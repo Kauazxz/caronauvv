@@ -4,6 +4,7 @@
       <div>
         <h1 class="titulo-pagina h3 mb-1">Minhas caronas</h1>
         <p class="text-secondary mb-0">As caronas que você ofereceu como motorista e os pedidos de vaga.</p>
+        <AoVivo :atualizado-em="atualizadoEm" />
       </div>
       <RouterLink to="/caronas/nova" class="btn btn-destaque"><i class="bi bi-plus-lg me-1"></i>Nova carona</RouterLink>
     </div>
@@ -71,7 +72,7 @@
         <!-- Pedidos recebidos -->
         <div v-if="abertas_.has(carona.id)" class="mt-3">
           <div v-if="!(pedidos[carona.id] || []).length" class="small text-secondary">Nenhum pedido de vaga ainda.</div>
-          <div v-for="s in pedidos[carona.id]" :key="s.id" class="d-flex flex-wrap align-items-center gap-2 border rounded-3 p-2 mb-2 bg-light-subtle">
+          <div v-for="s in pedidos[carona.id]" :key="s.id" :class="['d-flex flex-wrap align-items-center gap-2 border rounded-3 p-2 mb-2 bg-light-subtle', { chegou: destacados.has(s.id) }]">
             <span class="avatar">{{ iniciais(s.passageiro.nome) }}</span>
             <div class="flex-grow-1" style="min-width: 12rem">
               <div class="fw-semibold">
@@ -108,9 +109,11 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import AlertaMensagem from '../components/AlertaMensagem.vue'
+import AoVivo from '../components/AoVivo.vue'
 import BotaoConfirmar from '../components/BotaoConfirmar.vue'
 import CaronaInfo from '../components/CaronaInfo.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import { useAoVivo } from '../composables/useAoVivo'
 import api from '../services/api'
 import { iniciais, jaSaiu, linkWhatsApp, telefoneFormatado } from '../utils/formato'
 
@@ -123,6 +126,7 @@ const aba = ref('abertas')
 const carregando = ref(true)
 const respondendo = ref(null)
 const aviso = reactive({ texto: '', tipo: 'success' })
+const destacados = reactive(new Set()) // pedidos que acabaram de chegar (piscam em amarelo)
 
 const EM_ABERTO = ['ativa', 'lotada', 'em_andamento']
 const abertas = computed(() =>
@@ -159,6 +163,30 @@ async function carregar() {
     carregando.value = false
   }
 }
+
+// Atualizacao automatica: busca de novo as caronas e os pedidos e destaca os novos
+async function atualizarSilencioso() {
+  const pendentesAntes = new Set(
+    Object.values(pedidos).flat().filter((s) => s.status === 'pendente').map((s) => s.id)
+  )
+  const primeiraVez = !Object.keys(pedidos).length
+  const { data } = await api.get('/caronas/minhas')
+  caronas.value = data.caronas
+  await Promise.all(abertas.value.map(carregarPedidos))
+  if (primeiraVez) return
+  for (const c of abertas.value) {
+    const novos = (pedidos[c.id] || []).filter((s) => s.status === 'pendente' && !pendentesAntes.has(s.id))
+    if (novos.length) {
+      abertas_.add(c.id)
+      novos.forEach((s) => {
+        destacados.add(s.id)
+        setTimeout(() => destacados.delete(s.id), 2500)
+      })
+    }
+  }
+}
+
+const { atualizadoEm } = useAoVivo(atualizarSilencioso)
 
 async function alternarPedidos(carona) {
   if (abertas_.has(carona.id)) {

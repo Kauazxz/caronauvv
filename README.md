@@ -37,7 +37,8 @@ frontend/
     main.js               # cria o app Vue, Bootstrap e rotas
     router/               # rotas e protecao de login
     services/api.js       # axios: token no cabecalho e mensagens de erro da API
-    stores/auth.js        # sessao do usuario (token no localStorage)
+    stores/auth.js        # sessao do usuario (token no sessionStorage, uma por aba)
+    composables/          # useAoVivo: atualizacao automatica das telas
     views/                # telas: login, cadastro, busca, oferecer/editar, minhas caronas, meus pedidos, perfil
     components/           # NavBar, CaronaInfo, StatusBadge, AlertaMensagem, BotaoConfirmar
     utils/                # formatacao e validacao dos formularios
@@ -82,6 +83,19 @@ Para gerar a versão de produção: `npm run build` (sai na pasta `dist/`).
 
 Usuários de exemplo: `admin@uvv.br`, `kaua@uvv.br`, `lucas@uvv.br`, `ana@uvv.br`, `pedro@uvv.br` (senha `123456`).
 Também dá para entrar com a matrícula no lugar do e-mail.
+
+### Demonstração com duas telas (motorista e passageiro)
+
+As telas **Buscar caronas**, **Minhas caronas** e **Meus pedidos** se atualizam sozinhas a cada 5 segundos
+(indicador "Ao vivo"), e o login é guardado por aba. Assim dá para mostrar os dois lados ao mesmo tempo:
+
+1. `flask --app app.py seed-db` com o banco zerado (`invoke resetdb` apaga e recria).
+2. Aba/janela 1: entre com `kaua@uvv.br` e abra **Minhas caronas** (motorista).
+3. Aba/janela 2: entre com `lucas@uvv.br`, busque "Itapuã" e clique em **Pedir vaga** na carona do Kauã.
+4. Em até 5 s o pedido aparece na tela do motorista, piscando em amarelo. Clique em **Aceitar**.
+5. Em **Meus pedidos** do passageiro, o status muda para "Vaga confirmada" e aparecem o telefone e o PIN.
+
+Para usar o celular como segunda tela, deixe o PC e o celular na mesma rede e abra `http://IP-do-PC:5173`.
 
 ## API
 

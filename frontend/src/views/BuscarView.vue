@@ -4,6 +4,7 @@
       <div>
         <h1 class="titulo-pagina h3 mb-1">Buscar caronas</h1>
         <p class="text-secondary mb-0">Caronas com vaga, saindo do seu bairro ou da UVV.</p>
+        <AoVivo :atualizado-em="atualizadoEm" />
       </div>
       <RouterLink to="/caronas/nova" class="btn btn-destaque"><i class="bi bi-plus-lg me-1"></i>Oferecer carona</RouterLink>
     </div>
@@ -72,6 +73,12 @@
               <RouterLink to="/meus-pedidos" class="ms-1">Ver meus pedidos</RouterLink>
             </div>
 
+            <div v-else-if="meusPedidos[carona.id]" class="small fw-semibold" :class="meusPedidos[carona.id] === 'aceita' ? 'text-success' : 'text-warning-emphasis'">
+              <i :class="['bi', meusPedidos[carona.id] === 'aceita' ? 'bi-check-circle-fill' : 'bi-hourglass-split', 'me-1']"></i>
+              {{ meusPedidos[carona.id] === 'aceita' ? 'Sua vaga nesta carona está confirmada.' : 'Você já pediu vaga nesta carona e está aguardando o motorista.' }}
+              <RouterLink to="/meus-pedidos" class="ms-1">Ver meus pedidos</RouterLink>
+            </div>
+
             <form v-else-if="abertaId === carona.id" novalidate @submit.prevent="pedirVaga(carona)">
               <div class="row g-2">
                 <div class="col-md-5">
@@ -110,7 +117,9 @@
 import { onMounted, reactive, ref } from 'vue'
 
 import AlertaMensagem from '../components/AlertaMensagem.vue'
+import AoVivo from '../components/AoVivo.vue'
 import CaronaInfo from '../components/CaronaInfo.vue'
+import { useAoVivo } from '../composables/useAoVivo'
 import api from '../services/api'
 import { auth } from '../stores/auth'
 import { BAIRROS } from '../utils/bairros'
@@ -119,6 +128,7 @@ import { hojeLocal } from '../utils/formato'
 const hoje = hojeLocal()
 
 const filtros = reactive({ bairro: '', sentido: '', data: '', hora_inicio: '', hora_fim: '' })
+let aplicados = {} // filtros da ultima busca (a atualizacao automatica usa estes, nao o que esta sendo digitado)
 const caronas = ref([])
 const carregando = ref(true)
 const aviso = reactive({ texto: '', tipo: 'danger' })
@@ -127,6 +137,14 @@ const erroFaixa = ref('')
 const abertaId = ref(null)
 const pedido = reactive({ endereco_embarque: '', mensagem: '' })
 const pedidos = reactive({}) // carona_id -> texto de confirmacao
+const meusPedidos = ref({}) // carona_id -> status do meu pedido em aberto (pendente/aceita)
+
+async function carregarMeusPedidos() {
+  const { data } = await api.get('/solicitacoes/minhas')
+  meusPedidos.value = Object.fromEntries(
+    data.solicitacoes.filter((s) => ['pendente', 'aceita'].includes(s.status)).map((s) => [s.carona_id, s.status])
+  )
+}
 const enviando = ref(false)
 
 async function buscar() {
@@ -140,7 +158,8 @@ async function buscar() {
   try {
     // Envia so os filtros preenchidos (GET /api/caronas?bairro=...&data=...)
     const params = Object.fromEntries(Object.entries(filtros).filter(([, v]) => v))
-    const { data } = await api.get('/caronas', { params })
+    aplicados = params
+    const [{ data }] = await Promise.all([api.get('/caronas', { params }), carregarMeusPedidos()])
     caronas.value = data.caronas
   } catch (e) {
     aviso.texto = e.mensagem
@@ -180,6 +199,16 @@ async function pedirVaga(carona) {
     enviando.value = false
   }
 }
+
+// Atualizacao automatica: novas caronas aparecem e as lotadas somem sozinhas
+async function atualizarSilencioso() {
+  if (carregando.value) return
+  const [{ data }] = await Promise.all([api.get('/caronas', { params: aplicados }), carregarMeusPedidos()])
+  caronas.value = data.caronas
+  if (abertaId.value && !caronas.value.some((c) => c.id === abertaId.value)) abertaId.value = null
+}
+
+const { atualizadoEm } = useAoVivo(atualizarSilencioso)
 
 onMounted(buscar)
 </script>
