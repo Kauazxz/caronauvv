@@ -11,7 +11,7 @@ pedem vaga e o motorista aceita ou recusa. O telefone de cada um só aparece dep
 - **Back-end:** Python, Flask (API REST em JSON), Flask-SQLAlchemy 2.0, Flask-Migrate, Flask-CORS
 - **Banco:** SQLite no desenvolvimento, PostgreSQL em produção (`DATABASE_URL`)
 - **Testes:** pytest + pytest-flask
-- **Front-end:** Vue 3 + Vite + axios (pasta `frontend/`, em desenvolvimento)
+- **Front-end:** Vue 3 + Vite + vue-router + axios, com Bootstrap 5 e Bootstrap Icons (pasta `frontend/`), responsivo para celular
 
 ## Estrutura
 
@@ -30,7 +30,17 @@ backend/
     admin/                # buscas e configurações
   migrations/             # Flask-Migrate (Alembic)
   scripts/                # geração da documentação do banco
-  tests/
+  tests/                  # 99 testes (pytest + pytest-flask)
+  .env.example            # variaveis de ambiente (copiar para .env)
+frontend/
+  src/
+    main.js               # cria o app Vue, Bootstrap e rotas
+    router/               # rotas e protecao de login
+    services/api.js       # axios: token no cabecalho e mensagens de erro da API
+    stores/auth.js        # sessao do usuario (token no localStorage)
+    views/                # telas: login, cadastro, busca, oferecer/editar, minhas caronas, meus pedidos, perfil
+    components/           # NavBar, CaronaInfo, StatusBadge, AlertaMensagem, BotaoConfirmar
+    utils/                # formatacao e validacao dos formularios
 docs/
   CaronaUVV_MVP.docx      # documento do MVP
   banco_de_dados.md       # diagrama ER (Mermaid) e dicionário de dados
@@ -40,11 +50,16 @@ docs/
 
 ## Como rodar
 
+São dois terminais: um para a API Flask e outro para o front-end Vue.
+
+**1. API (Flask)**
+
 ```bash
 cd backend
 python -m venv .venv
 # Windows: .venv\Scripts\activate   |   Linux/Mac: source .venv/bin/activate
 pip install -e .[dev,test]
+cp .env.example .env             # Windows: copy .env.example .env
 
 flask --app app.py db upgrade    # cria instance/caronauvv.db
 flask --app app.py seed-db       # dados de exemplo (senha de todos: 123456)
@@ -54,7 +69,19 @@ pytest                           # testes
 
 Tarefas com invoke: `invoke createdb`, `invoke seed`, `invoke resetdb`, `invoke docsdb`, `invoke test`.
 
-Usuários de exemplo: `admin@uvv.br`, `kaua@uvv.br`, `lucas@uvv.br`, `ana@uvv.br`, `pedro@uvv.br`.
+**2. Front-end (Vue 3)** — precisa do Node.js 18 ou mais novo
+
+```bash
+cd frontend
+npm install
+npm run dev                      # abre em http://localhost:5173
+```
+
+O Vite repassa as chamadas `/api` para o Flask em `localhost:5000` (proxy em `vite.config.js`).
+Para gerar a versão de produção: `npm run build` (sai na pasta `dist/`).
+
+Usuários de exemplo: `admin@uvv.br`, `kaua@uvv.br`, `lucas@uvv.br`, `ana@uvv.br`, `pedro@uvv.br` (senha `123456`).
+Também dá para entrar com a matrícula no lugar do e-mail.
 
 ## API
 
@@ -62,10 +89,13 @@ Usuários de exemplo: `admin@uvv.br`, `kaua@uvv.br`, `lucas@uvv.br`, `ana@uvv.br
 |---|---|
 | Autenticação | `POST /api/auth/cadastro`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET/PUT /api/auth/me` |
 | Veículos | `GET/POST /api/veiculos`, `PUT/DELETE /api/veiculos/<id>` |
-| Caronas | `GET/POST /api/caronas`, `GET /api/caronas/minhas`, `GET/PUT /api/caronas/<id>`, `POST /api/caronas/<id>/cancelar` |
+| Caronas | `GET/POST /api/caronas`, `GET /api/caronas/minhas`, `GET/PUT /api/caronas/<id>`, `POST /api/caronas/<id>/cancelar`, `POST /api/caronas/<id>/concluir` |
 | Solicitações | `GET/POST /api/caronas/<id>/solicitacoes`, `GET /api/solicitacoes/minhas`, `POST /api/solicitacoes/<id>/aceitar`, `/recusar`, `/cancelar` |
 
 Rotas protegidas usam o cabeçalho `Authorization: Bearer <token>`. Lista completa: `flask --app app.py routes`.
+
+Todo erro volta em JSON no formato `{"error": "mensagem"}` (regras de negócio, 404, 405 e 500), e cada
+requisição é registrada no log com método, rota, status e tempo (nível em `LOG_LEVEL` no `.env`).
 
 ## Regras de negócio
 
@@ -75,6 +105,7 @@ Rotas protegidas usam o cabeçalho `Authorization: Bearer <token>`. Lista comple
 - Cancelar uma carona cancela as solicitações em aberto.
 - Pedido sem resposta expira 2 h antes da saída.
 - O telefone só aparece entre motorista e passageiro depois que a solicitação é aceita.
+- Depois do horário da viagem, o motorista marca a carona como concluída; pedidos sem resposta expiram.
 - Senhas guardadas com hash (Werkzeug).
 
 ## Banco de dados

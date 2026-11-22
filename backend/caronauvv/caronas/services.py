@@ -248,6 +248,27 @@ def cancelar_carona(carona: Carona, usuario: Usuario) -> Carona:
     return carona
 
 
+def concluir_carona(carona: Carona, usuario: Usuario) -> Carona:
+    """
+    Funcionalidade 6 do MVP: depois do horario da viagem, o motorista marca a
+    carona como concluida. O historico (passageiros aceitos) e mantido; pedidos
+    que ficaram sem resposta passam para "expirada".
+    """
+    _exigir_motorista(carona, usuario)
+    if carona.status not in ("ativa", "lotada", "em_andamento"):
+        raise ApiError(f"Não é possível concluir uma carona {carona.status}.")
+    if carona.data_hora_saida > datetime.now():
+        raise ApiError("A carona só pode ser concluída depois do horário de saída.")
+
+    carona.status = "concluida"
+    carona.concluida_em = datetime.now()
+    for solicitacao in carona.solicitacoes:
+        if solicitacao.status == "pendente":
+            solicitacao.status = "expirada"
+    db.session.commit()
+    return carona
+
+
 # ==========================================================
 # SOLICITACOES (pedido de vaga)
 # ==========================================================

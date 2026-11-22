@@ -8,6 +8,7 @@ from .services import (
     buscar_solicitacao,
     cancelar_carona,
     cancelar_solicitacao,
+    concluir_carona,
     caronas_do_motorista,
     criar_carona,
     editar_carona,
@@ -70,6 +71,13 @@ def editar(carona_id):
 @login_required
 def cancelar(carona_id):
     carona = cancelar_carona(buscar_carona(carona_id), g.usuario)
+    return {"carona": carona.to_dict(g.usuario)}
+
+
+@bp.post("/<int:carona_id>/concluir")
+@login_required
+def concluir(carona_id):
+    carona = concluir_carona(buscar_carona(carona_id), g.usuario)
     return {"carona": carona.to_dict(g.usuario)}
 
 

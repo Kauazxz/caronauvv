@@ -1,11 +1,12 @@
 from flask import Flask
 
 from .config import Config
-from .errors import ApiError
+from .errors import init_app as init_errors
 from .extensions import cors, migrate
 from .ext.db import db
 from .ext.db import init_app as init_db
 from .ext.db import register_models
+from .logs import init_app as init_logs
 
 
 # ==========================================================
@@ -14,6 +15,11 @@ from .ext.db import register_models
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
+
+    # ----------------------------------------------------------
+    # Logging (nivel definido por LOG_LEVEL no .env)
+    # ----------------------------------------------------------
+    init_logs(app)
 
     # ----------------------------------------------------------
     # Banco de dados
@@ -26,7 +32,7 @@ def create_app(config_class=Config):
     # ----------------------------------------------------------
     # CORS para o frontend Vue 3 (Vite em localhost:5173)
     # ----------------------------------------------------------
-    cors.init_app(app, resources={r"/api/*": {"origins": "*"}})
+    cors.init_app(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}})
 
     # ----------------------------------------------------------
     # Blueprints (um por modulo)
@@ -37,14 +43,13 @@ def create_app(config_class=Config):
     init_caronas(app)
 
     # ----------------------------------------------------------
-    # Erros de regra de negocio -> JSON
+    # Erros -> JSON ({"error": "..."}), inclusive 404/405/500
     # ----------------------------------------------------------
-    @app.errorhandler(ApiError)
-    def handle_api_error(erro):
-        return {"error": erro.mensagem}, erro.status_code
+    init_errors(app)
 
     @app.get("/api/health")
     def health():
         return {"status": "ok", "message": "CaronaUVV API is running"}
 
+    app.logger.info("CaronaUVV API iniciada (banco: %s)", app.config["SQLALCHEMY_DATABASE_URI"].split("@")[-1])
     return app
