@@ -96,6 +96,14 @@ body {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+/* Foto de perfil: preenche o circulo sem distorcer */
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .horario {
@@ -147,10 +155,10 @@ body {
 .vazio {
   text-align: center;
   padding: 3rem 1rem;
-  color: #6c7a92;
+  color: #56637a;
 }
 
-.vazio i {
+.vazio > i {
   font-size: 2.5rem;
   display: block;
   margin-bottom: 0.5rem;
@@ -172,7 +180,9 @@ body {
   flex: 1;
   text-align: center;
   font-size: 0.7rem;
-  color: #6c7a92;
+  min-width: 0;
+  white-space: nowrap;
+  color: #56637a;
   text-decoration: none;
   padding: 0.45rem 0 0.35rem;
 }
@@ -187,7 +197,7 @@ body {
   font-weight: 700;
 }
 
-@media (max-width: 767.98px) {
+@media (max-width: 991.98px) {
   main.com-nav {
     padding-bottom: 5rem;
   }
@@ -271,4 +281,230 @@ body {
   100% {
     box-shadow: 0 0 0 3px rgba(255, 199, 44, 0);
   }
+}
+
+/* ==========================================================
+   Confianca, notificacoes e painel
+   ========================================================== */
+.aviso-email {
+  background: var(--uvv-amarelo);
+  color: var(--uvv-azul);
+  font-weight: 600;
+}
+
+.sino {
+  text-decoration: none;
+}
+
+.estrela {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.estrela:focus-visible {
+  outline: 2px solid var(--uvv-azul-2);
+  border-radius: 0.3rem;
+}
+
+.selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #e8f0fe;
+  color: var(--uvv-azul-2);
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.tag-escolha {
+  border-radius: 999px;
+}
+
+.kpi {
+  border-left: 4px solid var(--uvv-azul-2);
+}
+
+.kpi .valor {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: var(--uvv-azul);
+  line-height: 1.1;
+}
+
+.kpi.alerta {
+  border-left-color: #dc3545;
+}
+
+.kpi.verde {
+  border-left-color: #198754;
+}
+
+.pix-codigo {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  word-break: break-all;
+  background: #f6f8fb;
+}
+
+.notificacao.nao-lida {
+  border-left: 4px solid var(--uvv-amarelo);
+}
+
+.diagrama-er {
+  overflow-x: auto;
+  background: #fff;
+}
+
+.btn-sos {
+  --bs-btn-bg: #dc3545;
+  --bs-btn-border-color: #dc3545;
+  --bs-btn-color: #fff;
+  --bs-btn-hover-bg: #b02a37;
+  --bs-btn-hover-border-color: #b02a37;
+  --bs-btn-hover-color: #fff;
+  font-weight: 700;
+}
+
+.mapa-viagem {
+  width: 100%;
+  height: 260px;
+  border: 0;
+  border-radius: var(--bs-border-radius);
+}
+
+/* ---------- Foto de perfil e verificacao em duas etapas ---------- */
+.foto-carregando {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(11, 42, 91, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.codigos-reserva {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.4rem;
+}
+
+.codigos-reserva code {
+  background: #f1f4fa;
+  color: var(--uvv-azul);
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  text-align: center;
+  font-size: 0.95rem;
+  letter-spacing: 0.05em;
+}
+
+.passos-2fa li {
+  margin-bottom: 0.3rem;
+}
+
+/* ---------- Sugestoes enquanto digita (bairro, rua) ---------- */
+.lista-sugestoes {
+  position: absolute;
+  z-index: 1050;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin: 2px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  max-height: 260px;
+  overflow-y: auto;
+}
+.lista-sugestoes li {
+  padding: 6px 12px;
+  cursor: pointer;
+  line-height: 1.3;
+}
+.lista-sugestoes li.ativo {
+  background: rgba(22, 63, 130, 0.1);
+  box-shadow: inset 3px 0 0 var(--uvv-azul-2);
+}
+
+/* ==========================================================
+   Acabamento visual (revisao de 23/11): foco visivel, cartoes,
+   botoes com resposta ao toque e movimento reduzido
+   ========================================================== */
+
+/* Foco do teclado bem visivel (WCAG 2.4.7): anel azul + borda amarela */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--uvv-amarelo);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(11, 42, 91, 0.35);
+}
+.navbar-uvv :where(a, button):focus-visible,
+.tela-login :where(a, button):focus-visible { box-shadow: none; }
+
+/* Cartoes: borda suave e sombra leve; levantam um pouco ao passar o mouse */
+.card {
+  border-color: #e3e8f0;
+  box-shadow: 0 1px 2px rgba(11, 42, 91, 0.05), 0 2px 8px rgba(11, 42, 91, 0.04);
+  transition: box-shadow 0.18s ease, transform 0.18s ease;
+}
+@media (hover: hover) {
+  .container > .d-flex > .card:hover,
+  .cartao-pedido:hover { box-shadow: 0 4px 16px rgba(11, 42, 91, 0.1); }
+}
+
+/* Botoes: resposta ao toque (afunda de leve) */
+.btn { transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.08s ease; }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
+
+/* Titulos das paginas com um detalhe amarelo UVV */
+.titulo-pagina {
+  font-weight: 800;
+  color: var(--uvv-azul);
+  position: relative;
+  padding-bottom: 0.35rem;
+}
+.titulo-pagina::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 2.5rem;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--uvv-amarelo);
+}
+
+/* Estados vazios: icone dentro de um circulo suave */
+.vazio > i {
+  width: 4.5rem;
+  height: 4.5rem;
+  line-height: 4.5rem;
+  margin: 0 auto 0.75rem;
+  border-radius: 50%;
+  background: rgba(22, 63, 130, 0.08);
+  color: var(--uvv-azul-2);
+  font-size: 2rem;
+}
+
+/* Barra do celular: item ativo com marcador amarelo e area de toque de 44px+ */
+.nav-celular a { min-height: 48px; position: relative; }
+.nav-celular a.router-link-active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 30%;
+  right: 30%;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--uvv-amarelo);
+}
+
+/* Quem prefere menos movimento nao ve animacoes */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  .btn:active:not(:disabled) { transform: none; }
 }

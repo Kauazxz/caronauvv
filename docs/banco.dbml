@@ -14,22 +14,49 @@ Table usuarios {
   casa_lng float
   foto_url varchar(500)
   chave_pix varchar(150)
+  bio varchar(300)
+  pref_conversa varchar(15) [not null, default: 'depende']
+  pref_musica boolean [not null, default: true]
+  pref_animais boolean [not null, default: false]
+  pref_fumar boolean [not null, default: false]
+  email_verificado boolean [not null, default: false]
+  codigo_verificacao_hash varchar(255)
+  codigo_expira_em timestamp
+  codigo_tentativas integer [not null, default: 0]
+  verificacao_solicitada_em timestamp
   senha_hash varchar(255) [not null]
+  sessao_versao integer [not null, default: 0]
+  reset_codigo_hash varchar(255)
+  reset_expira_em timestamp
+  reset_tentativas integer [not null, default: 0]
+  reset_enviado_em timestamp
+  totp_segredo varchar(64)
+  totp_ativo boolean [not null, default: false]
+  totp_ativado_em timestamp
+  totp_ultimo_passo biginteger
+  totp_falhas integer [not null, default: 0]
+  totp_bloqueado_ate timestamp
   is_admin boolean [not null, default: false]
   verificado boolean [not null, default: false]
   is_active boolean [not null, default: true]
+  suspenso_em timestamp
+  suspenso_motivo varchar(255)
   ultimo_login_em timestamp
   created_at timestamp [not null, default: `now()`]
   updated_at timestamp [not null, default: `now()`]
+  Note: 'CHECK pref_conversa IN (\'quieto\', \'depende\', \'conversador\')'
 }
 
 Table veiculos {
   id integer [pk]
   usuario_id integer [not null]
   modelo varchar(80) [not null]
+  energia varchar(15) [not null, default: 'flex']
+  consumo_km float
   cor varchar(30) [not null]
   placa varchar(10) [unique, not null]
   created_at timestamp [not null, default: `now()`]
+  Note: 'CHECK consumo_km IS NULL OR (consumo_km > 0 AND consumo_km <= 60)\nCHECK energia IN (\'gasolina\', \'etanol\', \'flex\', \'diesel\', \'hibrido\', \'eletrico\')'
 }
 
 Table contatos_confianca {
@@ -37,6 +64,43 @@ Table contatos_confianca {
   usuario_id integer [not null]
   nome varchar(100) [not null]
   telefone varchar(20) [not null]
+  created_at timestamp [not null, default: `now()`]
+}
+
+Table fotos_perfil {
+  id integer [pk]
+  usuario_id integer [unique, not null]
+  token varchar(32) [unique, not null]
+  mime varchar(20) [not null]
+  tamanho integer [not null]
+  dados largebinary [not null]
+  created_at timestamp [not null, default: `now()`]
+}
+
+Table documentos {
+  id integer [pk]
+  usuario_id integer [not null]
+  tipo varchar(20) [not null]
+  status varchar(20) [not null, default: 'pendente']
+  validade date
+  mime varchar(20)
+  tamanho integer
+  dados largebinary
+  motivo_recusa varchar(255)
+  enviado_em timestamp [not null, default: `now()`]
+  analisado_em timestamp
+  analisado_por_id integer
+  indexes {
+    (usuario_id, tipo) [unique, name: 'uq_documentos_usuario_tipo']
+  }
+  Note: 'CHECK status IN (\'pendente\', \'aprovado\', \'recusado\')\nCHECK tipo IN (\'identidade\', \'cnh\')'
+}
+
+Table codigos_reserva {
+  id integer [pk]
+  usuario_id integer [not null]
+  codigo_hash varchar(64) [not null]
+  usado_em timestamp
   created_at timestamp [not null, default: `now()`]
 }
 
@@ -58,14 +122,22 @@ Table caronas {
   data_hora_saida timestamp [not null]
   vagas integer [not null]
   valor_por_passageiro numeric(6,2) [not null, default: 0]
+  energia varchar(15)
+  consumo_km float
+  combustivel_por_passageiro numeric(6,2)
+  adicional_por_passageiro numeric(6,2)
+  trechos_transito varchar(120)
+  transito_percentual integer
   reserva_automatica boolean [not null, default: false]
+  prioridade_ate timestamp
+  observacoes varchar(300)
   status varchar(20) [not null, default: 'ativa']
   iniciada_em timestamp
   concluida_em timestamp
   cancelada_em timestamp
   created_at timestamp [not null, default: `now()`]
   updated_at timestamp [not null, default: `now()`]
-  Note: 'CHECK sentido IN (\'ida\', \'volta\')\nCHECK status IN (\'ativa\', \'lotada\', \'em_andamento\', \'concluida\', \'cancelada\')\nCHECK vagas BETWEEN 1 AND 6\nCHECK valor_por_passageiro >= 0'
+  Note: 'CHECK adicional_por_passageiro IS NULL OR adicional_por_passageiro >= 0\nCHECK sentido IN (\'ida\', \'volta\')\nCHECK status IN (\'ativa\', \'lotada\', \'em_andamento\', \'concluida\', \'cancelada\')\nCHECK vagas BETWEEN 1 AND 6\nCHECK valor_por_passageiro >= 0'
 }
 
 Table solicitacoes {
@@ -85,12 +157,17 @@ Table solicitacoes {
   embarcou_em timestamp
   metodo_embarque varchar(20)
   faltou boolean [not null, default: false]
+  embarque_gps_lat float
+  embarque_gps_lng float
+  desembarcou_em timestamp
+  desembarque_lat float
+  desembarque_lng float
   created_at timestamp [not null, default: `now()`]
   updated_at timestamp [not null, default: `now()`]
   indexes {
     (carona_id, passageiro_id) [unique, name: 'uq_solicitacao_carona_passageiro']
   }
-  Note: 'CHECK metodo_embarque IN (\'pin+gps\', \'gps\', \'manual\')\nCHECK status IN (\'pendente\', \'aceita\', \'recusada\', \'cancelada\', \'expirada\')'
+  Note: 'CHECK metodo_embarque IN (\'pin\', \'pin+gps\', \'gps\', \'manual\')\nCHECK status IN (\'pendente\', \'aceita\', \'recusada\', \'cancelada\', \'expirada\')'
 }
 
 Table posicoes_gps {
@@ -99,6 +176,22 @@ Table posicoes_gps {
   lat float [not null]
   lng float [not null]
   registrada_em timestamp [not null, default: `now()`]
+}
+
+Table pedidos_carona {
+  id integer [pk]
+  aluno_id integer [not null]
+  bairro varchar(100) [not null]
+  bairro_chave varchar(100) [not null]
+  sentido varchar(10) [not null, default: 'ida']
+  data date [not null]
+  hora_inicio time [not null]
+  hora_fim time [not null]
+  status varchar(20) [not null, default: 'aberto']
+  carona_id integer
+  criado_em timestamp [not null, default: `now()`]
+  atendido_em timestamp
+  Note: 'CHECK hora_fim > hora_inicio\nCHECK sentido IN (\'ida\', \'volta\')\nCHECK status IN (\'aberto\', \'atendido\', \'expirado\', \'cancelado\')'
 }
 
 Table avaliacoes {
@@ -165,7 +258,7 @@ Table alertas {
   contatos_avisados_em timestamp
   created_at timestamp [not null, default: `now()`]
   resolvido_em timestamp
-  Note: 'CHECK resposta IN (\'tudo_bem\', \'preciso_ajuda\', \'sem_resposta\')\nCHECK status IN (\'aguardando\', \'em_revisao\', \'resolvido\')\nCHECK tipo IN (\'parada_longa\', \'sinal_perdido\', \'desvio_rota\', \'pin_sem_gps\')'
+  Note: 'CHECK resposta IN (\'tudo_bem\', \'preciso_ajuda\', \'sem_resposta\')\nCHECK status IN (\'aguardando\', \'em_revisao\', \'resolvido\')\nCHECK tipo IN (\'parada_longa\', \'sinal_perdido\', \'desvio_rota\', \'pin_sem_gps\', \'botao_panico\', \'avaliacao_baixa\', \'exclusao_automatica\')'
 }
 
 Table links_compartilhados {
@@ -215,13 +308,30 @@ Table configuracoes {
   updated_at timestamp [not null, default: `now()`]
 }
 
+Table acoes_admin {
+  id integer [pk]
+  admin_id integer
+  acao varchar(30) [not null]
+  alvo_id integer
+  alvo_nome varchar(120)
+  detalhe varchar(300)
+  created_at timestamp [not null, default: `now()`]
+  Note: 'CHECK acao IN (\'aprovar_selo\', \'recusar_selo\', \'suspender\', \'reativar\', \'remover_foto\', \'resetar_2fa\', \'aprovar_documento\', \'recusar_documento\', \'analisar_denuncia\', \'encerrar_denuncia\', \'resolver_alerta\', \'alterar_regras\', \'exportar_dados\', \'exclusao_automatica\')'
+}
+
 Ref: veiculos.usuario_id > usuarios.id [delete: cascade]
 Ref: contatos_confianca.usuario_id > usuarios.id [delete: cascade]
+Ref: fotos_perfil.usuario_id - usuarios.id [delete: cascade]
+Ref: documentos.usuario_id > usuarios.id [delete: cascade]
+Ref: documentos.analisado_por_id > usuarios.id [delete: set null]
+Ref: codigos_reserva.usuario_id > usuarios.id [delete: cascade]
 Ref: caronas.motorista_id > usuarios.id
 Ref: caronas.veiculo_id > veiculos.id [delete: set null]
 Ref: solicitacoes.carona_id > caronas.id [delete: cascade]
 Ref: solicitacoes.passageiro_id > usuarios.id
 Ref: posicoes_gps.carona_id > caronas.id [delete: cascade]
+Ref: pedidos_carona.aluno_id > usuarios.id [delete: cascade]
+Ref: pedidos_carona.carona_id > caronas.id [delete: set null]
 Ref: avaliacoes.solicitacao_id > solicitacoes.id [delete: cascade]
 Ref: avaliacoes.avaliador_id > usuarios.id
 Ref: avaliacoes.avaliado_id > usuarios.id
@@ -239,17 +349,23 @@ Ref: denuncias.denunciado_id > usuarios.id
 Ref: denuncias.carona_id > caronas.id [delete: set null]
 Ref: denuncias.analisada_por_id > usuarios.id [delete: set null]
 Ref: buscas.usuario_id > usuarios.id [delete: set null]
+Ref: acoes_admin.admin_id > usuarios.id [delete: set null]
+Ref: acoes_admin.alvo_id > usuarios.id [delete: set null]
 
 TableGroup auth {
   usuarios
   veiculos
   contatos_confianca
+  fotos_perfil
+  documentos
+  codigos_reserva
 }
 
 TableGroup caronas {
   caronas
   solicitacoes
   posicoes_gps
+  pedidos_carona
 }
 
 TableGroup avaliacoes {
@@ -271,4 +387,5 @@ TableGroup seguranca {
 TableGroup admin {
   buscas
   configuracoes
+  acoes_admin
 }

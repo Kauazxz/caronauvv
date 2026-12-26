@@ -60,7 +60,9 @@ def test_apagar_veiculo_deixa_carona_sem_veiculo(populado):
 def test_apagar_carona_apaga_pedidos_e_gps(populado):
     db.session.execute(db.delete(Carona).where(Carona.status == "concluida"))
     db.session.commit()
-    assert contar(PosicaoGps) == 0
+    # sobram so os pontos da viagem que esta acontecendo agora (painel "ao vivo")
+    restantes = set(db.session.scalars(db.select(PosicaoGps.carona_id)))
+    assert restantes and all(db.session.get(Carona, cid).status == "em_andamento" for cid in restantes)
     assert db.session.scalar(db.select(db.func.count()).where(Solicitacao.faltou)) == 0
 
 
@@ -72,7 +74,7 @@ def test_seed_preenche_todas_as_tabelas(populado):
         nome for nome, tabela in db.metadata.tables.items()
         if db.session.scalar(db.select(db.func.count()).select_from(tabela)) == 0
     ]
-    assert len(db.metadata.tables) == 15
+    assert len(db.metadata.tables) == 20
     assert vazias == []
 
 

@@ -1,6 +1,6 @@
 # CaronaUVV — Banco de dados
 
-Modelo físico do banco do CaronaUVV: 15 tabelas, definidas em SQLAlchemy 2.0 (`backend/caronauvv/*/models.py`)
+Modelo físico do banco do CaronaUVV: 19 tabelas, definidas em SQLAlchemy 2.0 (`backend/caronauvv/*/models.py`)
 e versionadas com Flask-Migrate (`backend/migrations/`).
 
 > O diagrama e o dicionário abaixo são gerados a partir do código (`db.metadata`), então refletem exatamente
@@ -20,13 +20,13 @@ flask --app app.py db migrate -m "descricao"   # depois de alterar um models.py
 ```
 
 Usuários de exemplo do seed: `admin@uvv.br` (admin), `kaua@uvv.br` e `lucas@uvv.br` (motoristas),
-`ana@uvv.br` e `pedro@uvv.br` (passageiros).
+`ana@uvv.br` e `pedro@uvv.br` (passageiros), `beatriz@uvv.br` (com verificação em duas etapas).
 
 ## Tabelas por módulo
 
 | Módulo | Tabelas | Prioridade |
 |---|---|---|
-| `auth` | `usuarios`, `veiculos`, `contatos_confianca` | núcleo / recomendada / extra |
+| `auth` | `usuarios`, `veiculos`, `contatos_confianca`, `fotos_perfil`, `codigos_reserva` | núcleo / recomendada / extra / extra / extra |
 | `caronas` | `caronas`, `solicitacoes`, `posicoes_gps` | núcleo / núcleo / extra |
 | `avaliacoes` | `avaliacoes`, `avaliacao_tags`, `pagamentos` | recomendada / recomendada / extra |
 | `notificacoes` | `notificacoes` | recomendada |
@@ -47,6 +47,9 @@ Usuários de exemplo do seed: `admin@uvv.br` (admin), `kaua@uvv.br` e `lucas@uvv
 | Chaves estrangeiras sempre válidas | `PRAGMA foreign_keys=ON` no SQLite (no PostgreSQL já é padrão) |
 | Apagar carona apaga pedidos, GPS, alertas e links; apagar veículo deixa a carona sem veículo | `ON DELETE CASCADE` / `SET NULL` |
 | Senha nunca em texto puro | hash Werkzeug em `usuarios.senha_hash` |
+| Uma foto por aluno, com endereço único | `UNIQUE usuario_id` e `UNIQUE token` em `fotos_perfil` |
+| Códigos de reserva e de recuperação nunca em texto | só o HMAC-SHA256 em `codigos_reserva.codigo_hash` e `usuarios.reset_codigo_hash` |
+| Apagar o aluno apaga a foto e os códigos de reserva | `ON DELETE CASCADE` |
 
 Regras que dependem de contexto (vagas restantes, carona no passado, telefone só após aceite,
 expiração do pedido) ficam nos `services.py` e têm testes pytest.
@@ -57,11 +60,17 @@ expiração do pedido) ficam nos `services.py` e têm testes pytest.
 erDiagram
     usuarios ||--o{ veiculos : "usuario_id"
     usuarios ||--o{ contatos_confianca : "usuario_id"
+    usuarios ||--o| fotos_perfil : "usuario_id"
+    usuarios ||--o{ documentos : "usuario_id"
+    usuarios |o--o{ documentos : "analisado_por_id"
+    usuarios ||--o{ codigos_reserva : "usuario_id"
     usuarios ||--o{ caronas : "motorista_id"
     veiculos |o--o{ caronas : "veiculo_id"
     caronas ||--o{ solicitacoes : "carona_id"
     usuarios ||--o{ solicitacoes : "passageiro_id"
     caronas ||--o{ posicoes_gps : "carona_id"
+    usuarios ||--o{ pedidos_carona : "aluno_id"
+    caronas |o--o{ pedidos_carona : "carona_id"
     solicitacoes ||--o{ avaliacoes : "solicitacao_id"
     usuarios ||--o{ avaliacoes : "avaliador_id"
     usuarios ||--o{ avaliacoes : "avaliado_id"
@@ -79,6 +88,8 @@ erDiagram
     caronas |o--o{ denuncias : "carona_id"
     usuarios |o--o{ denuncias : "analisada_por_id"
     usuarios |o--o{ buscas : "usuario_id"
+    usuarios |o--o{ acoes_admin : "admin_id"
+    usuarios |o--o{ acoes_admin : "alvo_id"
     usuarios {
         integer id PK
         string matricula UK
@@ -92,10 +103,33 @@ erDiagram
         float casa_lng
         string foto_url
         string chave_pix
+        string bio
+        string pref_conversa
+        boolean pref_musica
+        boolean pref_animais
+        boolean pref_fumar
+        boolean email_verificado
+        string codigo_verificacao_hash
+        datetime codigo_expira_em
+        integer codigo_tentativas
+        datetime verificacao_solicitada_em
         string senha_hash
+        integer sessao_versao
+        string reset_codigo_hash
+        datetime reset_expira_em
+        integer reset_tentativas
+        datetime reset_enviado_em
+        string totp_segredo
+        boolean totp_ativo
+        datetime totp_ativado_em
+        biginteger totp_ultimo_passo
+        integer totp_falhas
+        datetime totp_bloqueado_ate
         boolean is_admin
         boolean verificado
         boolean is_active
+        datetime suspenso_em
+        string suspenso_motivo
         datetime ultimo_login_em
         datetime created_at
         datetime updated_at
@@ -104,6 +138,8 @@ erDiagram
         integer id PK
         integer usuario_id FK
         string modelo
+        string energia
+        float consumo_km
         string cor
         string placa UK
         datetime created_at
@@ -113,6 +149,36 @@ erDiagram
         integer usuario_id FK
         string nome
         string telefone
+        datetime created_at
+    }
+    fotos_perfil {
+        integer id PK
+        integer usuario_id FK,UK
+        string token UK
+        string mime
+        integer tamanho
+        largebinary dados
+        datetime created_at
+    }
+    documentos {
+        integer id PK
+        integer usuario_id FK
+        string tipo
+        string status
+        date validade
+        string mime
+        integer tamanho
+        largebinary dados
+        string motivo_recusa
+        datetime enviado_em
+        datetime analisado_em
+        integer analisado_por_id FK
+    }
+    codigos_reserva {
+        integer id PK
+        integer usuario_id FK
+        string codigo_hash
+        datetime usado_em
         datetime created_at
     }
     caronas {
@@ -133,7 +199,15 @@ erDiagram
         datetime data_hora_saida
         integer vagas
         numeric valor_por_passageiro
+        string energia
+        float consumo_km
+        numeric combustivel_por_passageiro
+        numeric adicional_por_passageiro
+        string trechos_transito
+        integer transito_percentual
         boolean reserva_automatica
+        datetime prioridade_ate
+        string observacoes
         string status
         datetime iniciada_em
         datetime concluida_em
@@ -158,6 +232,11 @@ erDiagram
         datetime embarcou_em
         string metodo_embarque
         boolean faltou
+        float embarque_gps_lat
+        float embarque_gps_lng
+        datetime desembarcou_em
+        float desembarque_lat
+        float desembarque_lng
         datetime created_at
         datetime updated_at
     }
@@ -167,6 +246,20 @@ erDiagram
         float lat
         float lng
         datetime registrada_em
+    }
+    pedidos_carona {
+        integer id PK
+        integer aluno_id FK
+        string bairro
+        string bairro_chave
+        string sentido
+        date data
+        time hora_inicio
+        time hora_fim
+        string status
+        integer carona_id FK
+        datetime criado_em
+        datetime atendido_em
     }
     avaliacoes {
         integer id PK
@@ -259,6 +352,15 @@ erDiagram
         string descricao
         datetime updated_at
     }
+    acoes_admin {
+        integer id PK
+        integer admin_id FK
+        string acao
+        integer alvo_id FK
+        string alvo_nome
+        string detalhe
+        datetime created_at
+    }
 ```
 
 ## Dicionário de dados
@@ -279,13 +381,40 @@ erDiagram
 | `casa_lng` | FLOAT | sim |  |  |
 | `foto_url` | STRING(500) | sim |  |  |
 | `chave_pix` | STRING(150) | sim |  |  |
+| `bio` | STRING(300) | sim |  |  |
+| `pref_conversa` | STRING(15) | não |  | `"depende"` |
+| `pref_musica` | BOOLEAN | não |  | `True` |
+| `pref_animais` | BOOLEAN | não |  | `False` |
+| `pref_fumar` | BOOLEAN | não |  | `False` |
+| `email_verificado` | BOOLEAN | não |  | `False` |
+| `codigo_verificacao_hash` | STRING(255) | sim |  |  |
+| `codigo_expira_em` | DATETIME | sim |  |  |
+| `codigo_tentativas` | INTEGER | não |  | `0` |
+| `verificacao_solicitada_em` | DATETIME | sim |  |  |
 | `senha_hash` | STRING(255) | não |  |  |
+| `sessao_versao` | INTEGER | não |  | `0` |
+| `reset_codigo_hash` | STRING(255) | sim |  |  |
+| `reset_expira_em` | DATETIME | sim |  |  |
+| `reset_tentativas` | INTEGER | não |  | `0` |
+| `reset_enviado_em` | DATETIME | sim |  |  |
+| `totp_segredo` | STRING(64) | sim |  |  |
+| `totp_ativo` | BOOLEAN | não |  | `False` |
+| `totp_ativado_em` | DATETIME | sim |  |  |
+| `totp_ultimo_passo` | BIGINTEGER | sim |  |  |
+| `totp_falhas` | INTEGER | não |  | `0` |
+| `totp_bloqueado_ate` | DATETIME | sim |  |  |
 | `is_admin` | BOOLEAN | não |  | `False` |
 | `verificado` | BOOLEAN | não |  | `False` |
 | `is_active` | BOOLEAN | não |  | `True` |
+| `suspenso_em` | DATETIME | sim |  |  |
+| `suspenso_motivo` | STRING(255) | sim |  |  |
 | `ultimo_login_em` | DATETIME | sim |  |  |
 | `created_at` | DATETIME | não |  | agora |
 | `updated_at` | DATETIME | não |  | agora |
+
+**Restrições:**
+
+- CHECK `ck_usuarios_pref_conversa`: `pref_conversa IN ('quieto', 'depende', 'conversador')`
 
 ### `veiculos` (módulo `auth`)
 
@@ -294,9 +423,16 @@ erDiagram
 | `id` | INTEGER | não | PK |  |
 | `usuario_id` | INTEGER | não | FK → `usuarios.id`, ON DELETE CASCADE; índice |  |
 | `modelo` | STRING(80) | não |  |  |
+| `energia` | STRING(15) | não |  | `"flex"` |
+| `consumo_km` | FLOAT | sim |  |  |
 | `cor` | STRING(30) | não |  |  |
 | `placa` | STRING(10) | não | UNIQUE |  |
 | `created_at` | DATETIME | não |  | agora |
+
+**Restrições:**
+
+- CHECK `ck_veiculos_consumo`: `consumo_km IS NULL OR (consumo_km > 0 AND consumo_km <= 60)`
+- CHECK `ck_veiculos_energia`: `energia IN ('gasolina', 'etanol', 'flex', 'diesel', 'hibrido', 'eletrico')`
 
 ### `contatos_confianca` (módulo `auth`)
 
@@ -306,6 +442,51 @@ erDiagram
 | `usuario_id` | INTEGER | não | FK → `usuarios.id`, ON DELETE CASCADE; índice |  |
 | `nome` | STRING(100) | não |  |  |
 | `telefone` | STRING(20) | não |  |  |
+| `created_at` | DATETIME | não |  | agora |
+
+### `fotos_perfil` (módulo `auth`)
+
+| Coluna | Tipo | Nulo | Chave | Padrão |
+|---|---|---|---|---|
+| `id` | INTEGER | não | PK |  |
+| `usuario_id` | INTEGER | não | FK → `usuarios.id`, ON DELETE CASCADE; UNIQUE |  |
+| `token` | STRING(32) | não | UNIQUE |  |
+| `mime` | STRING(20) | não |  |  |
+| `tamanho` | INTEGER | não |  |  |
+| `dados` | LARGEBINARY | não |  |  |
+| `created_at` | DATETIME | não |  | agora |
+
+### `documentos` (módulo `auth`)
+
+| Coluna | Tipo | Nulo | Chave | Padrão |
+|---|---|---|---|---|
+| `id` | INTEGER | não | PK |  |
+| `usuario_id` | INTEGER | não | FK → `usuarios.id`, ON DELETE CASCADE; índice |  |
+| `tipo` | STRING(20) | não |  |  |
+| `status` | STRING(20) | não | índice | `"pendente"` |
+| `validade` | DATE | sim |  |  |
+| `mime` | STRING(20) | sim |  |  |
+| `tamanho` | INTEGER | sim |  |  |
+| `dados` | LARGEBINARY | sim |  |  |
+| `motivo_recusa` | STRING(255) | sim |  |  |
+| `enviado_em` | DATETIME | não |  | agora |
+| `analisado_em` | DATETIME | sim |  |  |
+| `analisado_por_id` | INTEGER | sim | FK → `usuarios.id`, ON DELETE SET NULL |  |
+
+**Restrições:**
+
+- CHECK `ck_documentos_status`: `status IN ('pendente', 'aprovado', 'recusado')`
+- CHECK `ck_documentos_tipo`: `tipo IN ('identidade', 'cnh')`
+- UNIQUE `uq_documentos_usuario_tipo`: `usuario_id, tipo`
+
+### `codigos_reserva` (módulo `auth`)
+
+| Coluna | Tipo | Nulo | Chave | Padrão |
+|---|---|---|---|---|
+| `id` | INTEGER | não | PK |  |
+| `usuario_id` | INTEGER | não | FK → `usuarios.id`, ON DELETE CASCADE; índice |  |
+| `codigo_hash` | STRING(64) | não |  |  |
+| `usado_em` | DATETIME | sim |  |  |
 | `created_at` | DATETIME | não |  | agora |
 
 ### `caronas` (módulo `caronas`)
@@ -329,7 +510,15 @@ erDiagram
 | `data_hora_saida` | DATETIME | não | índice |  |
 | `vagas` | INTEGER | não |  |  |
 | `valor_por_passageiro` | NUMERIC(6,2) | não |  | `0` |
+| `energia` | STRING(15) | sim |  |  |
+| `consumo_km` | FLOAT | sim |  |  |
+| `combustivel_por_passageiro` | NUMERIC(6,2) | sim |  |  |
+| `adicional_por_passageiro` | NUMERIC(6,2) | sim |  |  |
+| `trechos_transito` | STRING(120) | sim |  |  |
+| `transito_percentual` | INTEGER | sim |  |  |
 | `reserva_automatica` | BOOLEAN | não |  | `False` |
+| `prioridade_ate` | DATETIME | sim |  |  |
+| `observacoes` | STRING(300) | sim |  |  |
 | `status` | STRING(20) | não | índice | `"ativa"` |
 | `iniciada_em` | DATETIME | sim |  |  |
 | `concluida_em` | DATETIME | sim |  |  |
@@ -339,6 +528,7 @@ erDiagram
 
 **Restrições:**
 
+- CHECK `ck_caronas_adicional`: `adicional_por_passageiro IS NULL OR adicional_por_passageiro >= 0`
 - CHECK `ck_caronas_sentido`: `sentido IN ('ida', 'volta')`
 - CHECK `ck_caronas_status`: `status IN ('ativa', 'lotada', 'em_andamento', 'concluida', 'cancelada')`
 - CHECK `ck_caronas_vagas`: `vagas BETWEEN 1 AND 6`
@@ -364,12 +554,17 @@ erDiagram
 | `embarcou_em` | DATETIME | sim |  |  |
 | `metodo_embarque` | STRING(20) | sim |  |  |
 | `faltou` | BOOLEAN | não |  | `False` |
+| `embarque_gps_lat` | FLOAT | sim |  |  |
+| `embarque_gps_lng` | FLOAT | sim |  |  |
+| `desembarcou_em` | DATETIME | sim |  |  |
+| `desembarque_lat` | FLOAT | sim |  |  |
+| `desembarque_lng` | FLOAT | sim |  |  |
 | `created_at` | DATETIME | não |  | agora |
 | `updated_at` | DATETIME | não |  | agora |
 
 **Restrições:**
 
-- CHECK `ck_solicitacoes_metodo_embarque`: `metodo_embarque IN ('pin+gps', 'gps', 'manual')`
+- CHECK `ck_solicitacoes_metodo_embarque`: `metodo_embarque IN ('pin', 'pin+gps', 'gps', 'manual')`
 - CHECK `ck_solicitacoes_status`: `status IN ('pendente', 'aceita', 'recusada', 'cancelada', 'expirada')`
 - UNIQUE `uq_solicitacao_carona_passageiro`: `carona_id, passageiro_id`
 
@@ -382,6 +577,29 @@ erDiagram
 | `lat` | FLOAT | não |  |  |
 | `lng` | FLOAT | não |  |  |
 | `registrada_em` | DATETIME | não | índice | agora |
+
+### `pedidos_carona` (módulo `caronas`)
+
+| Coluna | Tipo | Nulo | Chave | Padrão |
+|---|---|---|---|---|
+| `id` | INTEGER | não | PK |  |
+| `aluno_id` | INTEGER | não | FK → `usuarios.id`, ON DELETE CASCADE; índice |  |
+| `bairro` | STRING(100) | não |  |  |
+| `bairro_chave` | STRING(100) | não | índice |  |
+| `sentido` | STRING(10) | não |  | `"ida"` |
+| `data` | DATE | não | índice |  |
+| `hora_inicio` | TIME | não |  |  |
+| `hora_fim` | TIME | não |  |  |
+| `status` | STRING(20) | não | índice | `"aberto"` |
+| `carona_id` | INTEGER | sim | FK → `caronas.id`, ON DELETE SET NULL |  |
+| `criado_em` | DATETIME | não |  | agora |
+| `atendido_em` | DATETIME | sim |  |  |
+
+**Restrições:**
+
+- CHECK `ck_pedidos_carona_faixa`: `hora_fim > hora_inicio`
+- CHECK `ck_pedidos_carona_sentido`: `sentido IN ('ida', 'volta')`
+- CHECK `ck_pedidos_carona_status`: `status IN ('aberto', 'atendido', 'expirado', 'cancelado')`
 
 ### `avaliacoes` (módulo `avaliacoes`)
 
@@ -472,7 +690,7 @@ erDiagram
 
 - CHECK `ck_alertas_resposta`: `resposta IN ('tudo_bem', 'preciso_ajuda', 'sem_resposta')`
 - CHECK `ck_alertas_status`: `status IN ('aguardando', 'em_revisao', 'resolvido')`
-- CHECK `ck_alertas_tipo`: `tipo IN ('parada_longa', 'sinal_perdido', 'desvio_rota', 'pin_sem_gps')`
+- CHECK `ck_alertas_tipo`: `tipo IN ('parada_longa', 'sinal_perdido', 'desvio_rota', 'pin_sem_gps', 'botao_panico', 'avaliacao_baixa', 'exclusao_automatica')`
 
 ### `links_compartilhados` (módulo `seguranca`)
 
@@ -535,3 +753,19 @@ erDiagram
 | `valor` | STRING(255) | não |  |  |
 | `descricao` | STRING(255) | sim |  |  |
 | `updated_at` | DATETIME | não |  | agora |
+
+### `acoes_admin` (módulo `admin`)
+
+| Coluna | Tipo | Nulo | Chave | Padrão |
+|---|---|---|---|---|
+| `id` | INTEGER | não | PK |  |
+| `admin_id` | INTEGER | sim | FK → `usuarios.id`, ON DELETE SET NULL; índice |  |
+| `acao` | STRING(30) | não | índice |  |
+| `alvo_id` | INTEGER | sim | FK → `usuarios.id`, ON DELETE SET NULL; índice |  |
+| `alvo_nome` | STRING(120) | sim |  |  |
+| `detalhe` | STRING(300) | sim |  |  |
+| `created_at` | DATETIME | não | índice | agora |
+
+**Restrições:**
+
+- CHECK `ck_acoes_admin_acao`: `acao IN ('aprovar_selo', 'recusar_selo', 'suspender', 'reativar', 'remover_foto', 'resetar_2fa', 'aprovar_documento', 'recusar_documento', 'analisar_denuncia', 'encerrar_denuncia', 'resolver_alerta', 'alterar_regras', 'exportar_dados', 'exclusao_automatica')`

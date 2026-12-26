@@ -12,9 +12,16 @@ if TYPE_CHECKING:
 
 # Tipos usados hoje (texto livre no banco, para nao exigir migracao a cada tipo novo)
 TIPOS_NOTIFICACAO = (
-    "novo_pedido", "vaga_confirmada", "vaga_recusada", "pedido_expirado",
+    "novo_pedido", "vaga_confirmada", "vaga_recusada", "pedido_expirado", "pedido_cancelado",
+    "viagem_iniciada", "embarque_confirmado", "pagamento_informado", "nova_avaliacao",
     "lembrete_saida", "motorista_chegando", "carona_cancelada",
-    "avaliacao_pendente", "alerta_seguranca",
+    "avaliacao_pendente", "alerta_seguranca", "perfil_verificado",
+    "seguranca_conta",   # senha alterada, autenticador ligado/desligado, foto removida pela administracao
+    "desembarque",       # motorista ou passageiro registrou a saida do carro
+    "carona_da_fila",    # apareceu carona compativel com o "Pedir carona" do aluno
+    "documento",         # identidade/CNH enviada (para o admin), aprovada ou recusada (para o aluno)
+    "avaliacao_baixa",   # para o admin: alguem recebeu nota abaixo do limite
+    "exclusao_automatica",  # para o admin: alguem saiu do app por media baixa
 )
 
 
@@ -37,6 +44,17 @@ class Notificacao(db.Model):
 
     usuario: Mapped["Usuario"] = relationship("Usuario")
     carona: Mapped[Optional["Carona"]] = relationship("Carona")
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "tipo": self.tipo,
+            "titulo": self.titulo,
+            "texto": self.texto,
+            "carona_id": self.carona_id,
+            "lida": self.lida,
+            "criada_em": self.created_at.isoformat(timespec="minutes"),
+        }
 
     def __repr__(self) -> str:
         return f"<Notificacao id={self.id} tipo='{self.tipo}' lida={self.lida}>"
